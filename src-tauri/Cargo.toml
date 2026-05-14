@@ -1,0 +1,96 @@
+[package]
+name = "clipflow"
+version = "1.0.0"
+description = "ClipFlow desktop — peer-to-peer cross-device clipboard"
+edition = "2021"
+
+[lib]
+name = "clipflow_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# Tauri NPM/Cargo versions must match on major.minor — pin to wildcard within
+# the v2 major so cargo + npm resolve to the same release.
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-clipboard-manager = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-os = "2"
+tauri-plugin-autostart = "2"
+tauri-plugin-dialog = "2"
+# Auto-update plugin — pulls signed updates from a GitHub Releases
+# endpoint. Configured in tauri.conf.json's `plugins.updater` block.
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
+
+# Async runtime
+tokio = { version = "1", features = ["full"] }
+
+# WebSocket server (for serving the PWA + clipboard transport)
+warp = { version = "0.3", default-features = false, features = ["websocket"] }
+futures-util = "0.3"
+# Embeds dist/ into the binary so the server can ship the PWA assets to phones
+# without depending on a sibling folder existing at runtime. In debug builds
+# files are loaded from disk for fast iteration; in release builds they're
+# baked into the binary.
+rust-embed = "8"
+
+# mDNS / Bonjour broadcast so phones can auto-discover the desktop on local WiFi
+mdns-sd = "0.11"
+
+# Local network IP detection
+local-ip-address = "0.6"
+
+# Clipboard hooks (cross-platform: WIN/Mac/Linux X11/Wayland)
+arboard = "3.4"
+
+# X25519 ECDH + AES-256-GCM for end-to-end encryption between peers
+x25519-dalek = { version = "2.0", features = ["static_secrets"] }
+aes-gcm = "0.10"
+sha2 = "0.10"
+hkdf = "0.12"
+rand = "0.8"
+base64 = "0.22"
+
+# SQLite for clipboard history (local-only, encrypted at rest)
+rusqlite = { version = "0.32", features = ["bundled"] }
+
+# Serialization
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+# UUID for peer + message IDs
+uuid = { version = "1", features = ["v4", "serde"] }
+
+# Image processing for clipboard image conversion. Enable WebP + BMP +
+# GIF too so phones can send these directly without browser conversion.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp", "gif"] }
+
+# Resolve the user's Downloads folder cross-platform — used to save
+# generic file payloads (PDFs, videos, ZIPs, ...) that arrive from the phone.
+dirs = "5"
+
+# Filename → MIME type guesses for inbound files where the wire format
+# doesn't carry a content_type the OS recognizes.
+mime_guess = "2"
+
+# `open` opens a saved file with its default OS handler — used by the
+# "open" button in the desktop history list.
+opener = "0.7"
+
+# Logging
+log = "0.4"
+env_logger = "0.11"
+
+# Error handling
+anyhow = "1"
+thiserror = "1"
+
+# Time
+chrono = { version = "0.4", features = ["serde"] }
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]

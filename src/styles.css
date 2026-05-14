@@ -1,0 +1,133 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: #0f1014;
+  --surface: #1a1b20;
+  --surface-2: #25272d;
+  --border: rgba(255, 255, 255, 0.10);
+  --border-strong: rgba(255, 255, 255, 0.18);
+  --fg: #e8e8ed;
+  --muted: #9090a0;
+  --accent: #7c3aed;
+  --accent-2: #a78bfa;
+  --danger: #fb7185;
+  --success: #34d399;
+}
+:root.theme-light {
+  --bg: #ffffff;
+  --surface: #f9fafb;
+  --surface-2: #f3f4f6;
+  --border: rgba(0, 0, 0, 0.08);
+  --border-strong: rgba(0, 0, 0, 0.16);
+  --fg: #111827;
+  --muted: #6b7280;
+}
+
+* { box-sizing: border-box; }
+html, body, #root { margin: 0; padding: 0; min-height: 100vh; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+button { color: inherit; cursor: pointer; font: inherit; }
+
+.btn {
+  display: inline-flex; gap: 6px; align-items: center; justify-content: center;
+  padding: 9px 14px; border-radius: 9px; font-size: 13px;
+  border: 1px solid var(--border); background: var(--surface);
+  transition: all 120ms; white-space: nowrap;
+}
+.btn:hover { background: var(--surface-2); border-color: var(--border-strong); }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.btn-primary {
+  background: var(--accent); color: #fff; border-color: transparent; font-weight: 600;
+}
+.btn-primary:hover { filter: brightness(1.1); }
+.btn-danger { color: var(--danger); }
+
+.field {
+  width: 100%; padding: 9px 12px; border-radius: 7px;
+  border: 1px solid var(--border); background: var(--surface);
+  color: var(--fg); font-size: 13px; outline: none;
+}
+.field:focus { border-color: var(--accent); }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 18px;
+}
+
+.tab-bar {
+  display: flex; gap: 4px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 16px;
+}
+.tab-btn {
+  padding: 10px 14px; background: transparent; border: none;
+  border-bottom: 2px solid transparent; color: var(--muted);
+  font-size: 13px; font-weight: 500; cursor: pointer; margin-bottom: -1px;
+}
+.tab-btn:hover { color: var(--fg); }
+.tab-btn.active { color: var(--fg); border-bottom-color: var(--accent); }
+
+.history-item {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+  transition: all 120ms;
+  cursor: pointer;
+}
+.history-item:hover { border-color: var(--border-strong); transform: translateY(-1px); }
+.history-item.pinned { border-left: 3px solid var(--accent); }
+
+.peer-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.peer-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.peer-dot.online { background: var(--success); }
+
+/* Smooth breathing pulse. The old keyframes oscillated 1.0↔0.5 which
+ * read as "broken" — a too-aggressive heartbeat draws the eye and
+ * makes the app feel unstable. 1.0↔0.75 with a slower cycle and
+ * cubic-bezier easing reads as "the app is alive and waiting" without
+ * shouting about it. */
+@keyframes pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.75; transform: scale(1.1); }
+}
+.pulse { animation: pulse 2.4s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+
+/* Status dot transitions colour smoothly when the connection state
+ * flips. Without this, "connected → disconnected" snaps between green
+ * and red — jarring even in success cases. */
+.status-dot {
+  transition: background 280ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Toast / notification slide-in. The PWA already had basic toast
+ * styling — this just polishes the entrance so it doesn't pop. */
+@keyframes toastSlideIn {
+  from { opacity: 0; transform: translate(-50%, 12px); }
+  to   { opacity: 1; transform: translate(-50%, 0); }
+}
+@keyframes toastSlideOut {
+  from { opacity: 1; transform: translate(-50%, 0); }
+  to   { opacity: 0; transform: translate(-50%, 12px); }
+}
+
+/* Smooth fade for cards and history rows */
+.card, .history-item {
+  transition: background 200ms ease, border-color 200ms ease, transform 200ms ease;
+}

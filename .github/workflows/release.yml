@@ -1,0 +1,184 @@
+name: Release
+
+# Builds signed Tauri bundles for Windows, macOS, and Linux on every
+# tag matching `v*`, uploads them to a GitHub Release, and generates
+# the `latest.json` manifest the auto-updater consumes.
+#
+# Required repository secrets (Settings → Secrets and variables →
+# Actions):
+#   - TAURI_SIGNING_PRIVATE_KEY       : output of `tauri signer generate`
+#   - TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+#   - WINDOWS_CERTIFICATE             : base64-encoded .pfx (optional —
+#                                       if absent, MSI is produced unsigned)
+#   - WINDOWS_CERTIFICATE_PASSWORD
+#   - APPLE_CERTIFICATE               : base64-encoded .p12 (optional)
+#   - APPLE_CERTIFICATE_PASSWORD
+#   - APPLE_SIGNING_IDENTITY          : "Developer ID Application: Name (TEAMID)"
+#   - APPLE_ID                        : Apple ID email
+#   - APPLE_TEAM_ID
+#   - APPLE_PASSWORD                  : app-specific password
+#
+# Trigger:    git tag v1.0.0 && git push --tags
+# Manual:     Actions tab → Release workflow → Run workflow
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-latest
+            target: x86_64-pc-windows-msvc
+            bundles: msi,nsis
+          - platform: macos-latest
+            target: aarch64-apple-darwin
+            bundles: dmg,app
+          - platform: macos-13          # Intel runner for x86_64 dmg
+            target: x86_64-apple-darwin
+            bundles: dmg,app
+          - platform: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            bundles: appimage,deb
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Cache Rust target dir
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Linux dependencies
+        if: matrix.platform == 'ubuntu-22.04'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev \
+            patchelf libssl-dev
+
+      - name: Install npm deps
+        run: npm ci
+
+      - name: Build PWA bundle
+        run: npm run build
+
+      - name: Build Tauri bundle
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # Windows code-signing (optional)
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          # macOS code-signing + notarization (optional)
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+        run: npx tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+
+      - name: Collect bundle artifacts
+        if: matrix.platform != 'windows-latest'
+        run: |
+          mkdir -p out
+          find src-tauri/target/${{ matrix.target }}/release/bundle -type f \
+            \( -name "*.msi" -o -name "*.dmg" -o -name "*.AppImage" \
+               -o -name "*.deb" -o -name "*.app.tar.gz" -o -name "*.sig" \
+               -o -name "*.nsis.zip" -o -name "*.exe" \) \
+            -exec cp {} out/ \;
+
+      - name: Collect bundle artifacts (Windows)
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path out | Out-Null
+          Get-ChildItem -Recurse "src-tauri/target/${{ matrix.target }}/release/bundle" |
+            Where-Object { $_.Extension -in '.msi','.exe','.sig','.zip' } |
+            ForEach-Object { Copy-Item $_.FullName -Destination out/ }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clipflow-${{ matrix.target }}
+          path: out/*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-22.04
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: ./artifacts
+
+      - name: Flatten + list
+        run: |
+          mkdir -p out
+          find artifacts -type f -exec cp {} out/ \;
+          ls -la out/
+
+      - name: Generate latest.json for the updater
+        run: |
+          set -euo pipefail
+          VER=${GITHUB_REF_NAME#v}
+          PUB_URL="https://github.com/${{ github.repository }}/releases/download/${GITHUB_REF_NAME}"
+          # Each platform entry needs `url` + `signature`. The `.sig`
+          # files emitted by tauri build sit next to the bundle.
+          sig() { test -f "out/$1" && cat "out/$1" || echo ""; }
+          cat > latest.json <<EOF
+          {
+            "version": "${VER}",
+            "notes": "See CHANGELOG.md",
+            "pub_date": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+            "platforms": {
+              "windows-x86_64": {
+                "url": "${PUB_URL}/$(ls out | grep -E '\.msi\.zip$' | head -1)",
+                "signature": "$(sig $(ls out | grep -E '\.msi\.zip\.sig$' | head -1))"
+              },
+              "darwin-x86_64": {
+                "url": "${PUB_URL}/$(ls out | grep -E 'x64.*\.app\.tar\.gz$' | head -1)",
+                "signature": "$(sig $(ls out | grep -E 'x64.*\.app\.tar\.gz\.sig$' | head -1))"
+              },
+              "darwin-aarch64": {
+                "url": "${PUB_URL}/$(ls out | grep -E 'aarch64.*\.app\.tar\.gz$' | head -1)",
+                "signature": "$(sig $(ls out | grep -E 'aarch64.*\.app\.tar\.gz\.sig$' | head -1))"
+              },
+              "linux-x86_64": {
+                "url": "${PUB_URL}/$(ls out | grep -E '\.AppImage$' | head -1)",
+                "signature": "$(sig $(ls out | grep -E '\.AppImage\.sig$' | head -1))"
+              }
+            }
+          }
+          EOF
+          cat latest.json
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            out/*
+            latest.json
+          generate_release_notes: true

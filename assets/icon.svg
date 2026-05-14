@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7c3aed"/>
+      <stop offset="100%" stop-color="#a78bfa"/>
+    </linearGradient>
+  </defs>
+  <!-- background -->
+  <rect x="4" y="4" width="120" height="120" rx="26" fill="url(#g)"/>
+  <!-- clipboard body -->
+  <rect x="30" y="30" width="68" height="78" rx="8" fill="#ffffff" opacity="0.96"/>
+  <!-- clip top -->
+  <rect x="48" y="22" width="32" height="16" rx="3" fill="#0a0a0a"/>
+  <rect x="52" y="26" width="24" height="8" rx="2" fill="#7c3aed"/>
+  <!-- lines (data) -->
+  <rect x="40" y="52" width="48" height="6" rx="3" fill="#7c3aed" opacity="0.85"/>
+  <rect x="40" y="64" width="36" height="6" rx="3" fill="#a78bfa" opacity="0.7"/>
+  <rect x="40" y="76" width="42" height="6" rx="3" fill="#7c3aed" opacity="0.6"/>
+  <!-- sync arrows -->
+  <g transform="translate(70, 92)">
+    <path d="M 0 4 A 8 8 0 0 1 16 4" stroke="#7c3aed" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+    <polygon points="14,1 17,4 14,7" fill="#7c3aed"/>
+    <path d="M 16 12 A 8 8 0 0 1 0 12" stroke="#a78bfa" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+    <polygon points="2,9 -1,12 2,15" fill="#a78bfa"/>
+  </g>
+</svg>

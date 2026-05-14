@@ -1,0 +1,46 @@
+# ── Tauri signing key (NEVER commit) ─────────────────────────────
+# Anyone with this file can sign updates as us. Stays local; CI
+# gets the same key out of a GitHub Actions secret.
+.tauri/
+*.key
+*.pem
+
+# ── Node ────────────────────────────────────────────────────────
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# ── Build output ────────────────────────────────────────────────
+dist/
+dist-ssr/
+*.local
+src-tauri/target/
+src-tauri/gen/
+
+# ── Editor / IDE ────────────────────────────────────────────────
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+*~
+
+# ── OS noise ────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── TypeScript incremental ──────────────────────────────────────
+*.tsbuildinfo
+
+# ── Logs / coverage ─────────────────────────────────────────────
+logs/
+*.log
+coverage/
+
+# ── Env ─────────────────────────────────────────────────────────
+.env
+.env.local
+.env.*.local
