@@ -42,13 +42,26 @@ jobs:
           - platform: macos-latest
             target: aarch64-apple-darwin
             bundles: dmg,app
-          - platform: macos-13          # Intel runner for x86_64 dmg
+            optional: true               # macOS needs Apple cert to be reliable
+          - platform: macos-13            # Intel runner for x86_64 dmg
             target: x86_64-apple-darwin
             bundles: dmg,app
+            optional: true
           - platform: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
             bundles: appimage,deb
     runs-on: ${{ matrix.platform }}
+    # Don't let a missing-Apple-cert macOS build block the release.
+    # Windows + Linux jobs still run + ship; macOS gets added back as
+    # soon as we have the signing identity.
+    continue-on-error: ${{ matrix.optional == true }}
+    # Job-level timeout. Default is 6 hours, which means an Apple-side
+    # notarization queue hang silently burns CI minutes (we lost a full
+    # 6-hour slot on v1.0.1 to a stuck submission). 40 minutes is plenty
+    # for a healthy submission (5–15 min typical); if we hit it, the
+    # job fails, optional matrix entries don't block the release, and
+    # we can re-run with a fresh notarization session.
+    timeout-minutes: ${{ startsWith(matrix.platform, 'macos') && 40 || 30 }}
     steps:
       - uses: actions/checkout@v4
 
@@ -76,6 +89,37 @@ jobs:
             libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev \
             patchelf libssl-dev
 
+      # macOS: import the Developer ID Application certificate into a
+      # fresh, temporary keychain so `codesign` can sign the .app and
+      # `notarytool` can submit it. The whole keychain dies with the
+      # runner, so no cleanup needed. Step skipped when the cert isn't
+      # configured (still produces an unsigned .app for testing).
+      - name: Import Apple Developer ID Application certificate
+        if: startsWith(matrix.platform, 'macos') && env.APPLE_CERTIFICATE != ''
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN_PATH="$RUNNER_TEMP/build.keychain-db"
+          KEYCHAIN_PASSWORD=$(openssl rand -base64 32)
+          CERT_PATH="$RUNNER_TEMP/apple-cert.p12"
+
+          echo -n "$APPLE_CERTIFICATE" | base64 --decode -o "$CERT_PATH"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security import "$CERT_PATH" -k "$KEYCHAIN_PATH" \
+            -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 \
+            -T /usr/bin/codesign -T /usr/bin/security
+          security list-keychain -d user -s "$KEYCHAIN_PATH" $(security list-keychains -d user | tr -d '" ')
+          security set-key-partition-list -S apple-tool:,apple:,codesign: \
+            -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN_PATH"
+          security find-identity -v -p codesigning "$KEYCHAIN_PATH"
+          rm -f "$CERT_PATH"
+          echo "KEYCHAIN imported. Signing identity available:"
+          security find-identity -v -p codesigning "$KEYCHAIN_PATH" | grep "Developer ID Application" || true
+
       - name: Install npm deps
         run: npm ci
 
@@ -86,10 +130,15 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          # Windows code-signing (optional)
+          # Windows code-signing (optional — unsigned .msi still works,
+          # just shows SmartScreen "unknown publisher" on first run).
           WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
           WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
-          # macOS code-signing + notarization (optional)
+          # macOS code-signing + notarization. The keychain import step
+          # above runs only when APPLE_CERTIFICATE is set; here Tauri
+          # reads APPLE_SIGNING_IDENTITY to know which identity in the
+          # keychain to use, and APPLE_ID + APPLE_TEAM_ID + APPLE_PASSWORD
+          # to drive `notarytool submit --wait`.
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
